@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Pomodoro Timer — Fixed</title>
+<style>
+  :root{
+    --bg-light:#f6f6f7; --text-light:#0f1720; --muted-light:#4b5563; --card-light: rgba(15,23,32,0.04);
+    --bg-dark:#0b0b0b; --text-dark:#ffffff; --muted-dark:#bfc3c6; --card-dark: rgba(255,255,255,0.03);
+    --radius:16px; --transition:200ms ease;
+  }
+  html[data-theme="light"]{ --bg:var(--bg-light); --text:var(--text-light); --muted:var(--muted-light); --card:var(--card-light); }
+  html[data-theme="dark"]{ --bg:var(--bg-dark); --text:var(--text-dark); --muted:var(--muted-dark); --card:var(--card-dark); }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial;
+    background:var(--bg); color:var(--text);
+    min-height:100vh; display:flex; align-items:center; justify-content:center; padding:28px;
+    transition:background var(--transition), color var(--transition);
+  }
+
+  .wrap{
+    width:min(980px,96vw); background:var(--card); border-radius:var(--radius); padding:22px;
+    display:grid; grid-template-columns:1fr 360px; gap:18px; align-items:center;
+    box-shadow:0 6px 20px rgba(0,0,0,0.12);
+  }
+  @media(max-width:860px){ .wrap{ grid-template-columns:1fr } }
+
+  .left{display:flex;flex-direction:column;align-items:center;gap:14px;padding:8px}
+  .title{font-size:18px;font-weight:600;color:var(--muted);}
+
+  .ring-wrap{position:relative;width:320px;height:320px;display:grid;place-items:center}
+  svg{width:100%;height:100%;display:block}
+  .timer-center{position:absolute;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+  .time{font-size:52px;font-weight:700}
+  .phase{font-size:13px;color:var(--muted)}
+
+  .controls{display:flex;gap:10px;pointer-events:auto}
+  .btn{border:1px solid rgba(0,0,0,0.06);background:transparent;padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+  .btn.primary{background:var(--text);color:var(--bg)}
+  .icon-btn{width:44px;height:36px;border-radius:10px;border:1px solid rgba(0,0,0,0.06);display:grid;place-items:center;background:transparent;cursor:pointer}
+
+  .right{padding-left:10px;border-left:1px solid rgba(0,0,0,0.04);display:flex;flex-direction:column;gap:10px}
+  label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+  input[type=number],select{padding:8px;border-radius:8px;border:1px solid rgba(0,0,0,0.06);background:transparent;color:var(--text);outline:none}
+
+  footer{grid-column:1/-1;text-align:center;color:var(--muted);font-size:13px;padding-top:8px}
+</style>
+</head>
+<body>
+<main class="wrap" role="application" aria-label="Pomodoro timer">
+  <section class="left">
+    <div class="title">Pomodoro — Clean</div>
+
+    <div class="ring-wrap" aria-hidden="false">
+      <svg viewBox="0 0 100 100" role="img" aria-label="progress ring">
+        <defs>
+          <linearGradient id="g" x1="0" x2="1"><stop offset="0%" stop-color="white" stop-opacity="0.95"/><stop offset="100%" stop-color="white" stop-opacity="0.5"/></linearGradient>
+        </defs>
+        <circle cx="50" cy="50" r="44" stroke="rgba(255,255,255,0.06)" stroke-width="6" fill="none"/>
+        <circle id="progress" cx="50" cy="50" r="44" stroke="url(#g)" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="276.46" stroke-dashoffset="276.46"></circle>
+      </svg>
+
+      <div class="timer-center" role="status" aria-live="polite">
+        <div class="time" id="time">25:00</div>
+        <div class="phase" id="phase">Work</div>
+        <div class="controls" id="controls">
+          <button id="startPause" class="btn primary" title="Start / Pause (space)">Start</button>
+          <button id="reset" class="btn" title="Reset (R)">Reset</button>
+          <button id="skip" class="btn" title="Skip">Skip</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="right" aria-label="Settings">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div style="font-weight:700">Settings</div>
+      <div style="display:flex;gap:8px">
+        <button id="themeBtn" class="icon-btn" aria-pressed="false" title="Toggle theme"><svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v1a1 1 0 0 1-2 0V4a1 1 0 0 1 1-1z"/></svg></button>
+        <button id="wakeBtn" class="icon-btn" aria-pressed="false" title="Keep screen awake"><svg id="wakeIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 1 0 9 9h-2"/></svg></button>
+      </div>
+    </div>
+
+    <label>Work (minutes)
+      <input id="workMin" type="number" min="1" max="180" value="25" />
+    </label>
+
+    <label>Short break (minutes)
+      <input id="shortMin" type="number" min="1" max="60" value="5" />
+    </label>
+
+    <label>Long break (minutes)
+      <input id="longMin" type="number" min="1" max="120" value="15" />
+    </label>
+
+    <label>Cycles before long break
+      <input id="cycles" type="number" min="1" max="10" value="4" />
+    </label>
+
+    <label>Auto-start next?
+      <select id="autostart"><option value="true">Yes</option><option value="false">No</option></select>
+    </label>
+
+    <label>Sound preference
+      <select id="soundOpt"><option value="beep">Beep</option><option value="chime">Chime</option><option value="silent">Silent</option></select>
+    </label>
+
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button id="notifyReq" class="btn">Request</button>
+      <button id="saveBtn" class="btn">Save</button>
+    </div>
+  </aside>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+
+  function setCookie(name,value,days=365){ const d=new Date(); d.setTime(d.getTime()+days*864e5); document.cookie = name+'='+encodeURIComponent(value)+';expires='+d.toUTCString()+';path=/'; }
+  function getCookie(name){ const m=document.cookie.split('; ').find(r=>r.startsWith(name+'=')); return m ? decodeURIComponent(m.split('=')[1]) : null; }
+
+  const progress = document.getElementById('progress');
+  const timeEl = document.getElementById('time');
+  const phaseEl = document.getElementById('phase');
+  const startPauseBtn = document.getElementById('startPause');
+  const resetBtn = document.getElementById('reset');
+  const skipBtn = document.getElementById('skip');
+  const workMin = document.getElementById('workMin');
+  const shortMin = document.getElementById('shortMin');
+  const longMin = document.getElementById('longMin');
+  const cyclesIn = document.getElementById('cycles');
+  const autostartSel = document.getElementById('autostart');
+  const soundOpt = document.getElementById('soundOpt');
+  const saveBtn = document.getElementById('saveBtn');
+  const notifyReq = document.getElementById('notifyReq');
+  const themeBtn = document.getElementById('themeBtn');
+  const wakeBtn = document.getElementById('wakeBtn');
+  const wakeIcon = document.getElementById('wakeIcon');
+
+  const R = 44, CIRC = 2*Math.PI*R;
+  progress.setAttribute('stroke-dasharray', String(CIRC));
+  progress.setAttribute('stroke-dashoffset', String(CIRC));
+
+  let durations = { work:25*60, short:5*60, long:15*60 };
+  let cyclesBeforeLong = 4;
+  let mode = 'work';
+  let running = false;
+  let endTime = null;
+  let remaining = durations.work;
+  let autostart = true;
+  let soundPref = 'beep';
+  let cycleCount = 0;
+  let tickTimer = null;
+  let audioCtx = null;
+  let wakeLock = null;
+
+  function ensureAudio(){ if(!audioCtx) try{ audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
+  function playBeep(){ ensureAudio(); if(!audioCtx) return; const o=audioCtx.createOscillator(); const g=audioCtx.createGain(); o.type='sine'; o.frequency.value=880; o.connect(g); g.connect(audioCtx.destination); const t=audioCtx.currentTime; g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(0.12,t+0.01); o.start(t); g.gain.linearRampToValueAtTime(0.0001,t+0.5); o.stop(t+0.52); }
+  function playChime(){ ensureAudio(); if(!audioCtx) return; const t0=audioCtx.currentTime; [660,880,1320].forEach((f,i)=>{ const o=audioCtx.createOscillator(); const g=audioCtx.createGain(); o.type='sine'; o.frequency.value=f; o.connect(g); g.connect(audioCtx.destination); const start = t0 + i*0.12; g.gain.setValueAtTime(0.0001,start); g.gain.linearRampToValueAtTime(0.12,start+0.01); o.start(start); g.gain.linearRampToValueAtTime(0.0001,start+0.45+i*0.02); o.stop(start+0.5+i*0.02); }); }
+
+  function notify(text){ if('Notification' in window && Notification.permission === 'granted') try{ new Notification(text); }catch(e){} }
+
+  async function requestWakeLock(){
+    try{
+      if('wakeLock' in navigator){
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeBtn.setAttribute('aria-pressed','true'); wakeBtn.classList.add('active');
+        if(wakeIcon) wakeIcon.style.transform = 'rotate(10deg) scale(1.04)';
+        wakeLock.addEventListener('release', ()=>{ wakeBtn.setAttribute('aria-pressed','false'); wakeBtn.classList.remove('active'); if(wakeIcon) wakeIcon.style.transform=''; wakeLock = null; });
+      }
+    }catch(e){}
+  }
+  async function releaseWakeLock(){
+    try{ if(wakeLock){ await wakeLock.release(); wakeLock = null; if(wakeIcon) wakeIcon.style.transform=''; wakeBtn.setAttribute('aria-pressed','false'); wakeBtn.classList.remove('active'); } }catch(e){}
+  }
+
+  function saveSettings(){ const s={ work:durations.work, short:durations.short, long:durations.long, cycles:cyclesBeforeLong, autostart, sound:soundPref }; setCookie('pomodoro-settings', JSON.stringify(s)); saveBtn.animate([{transform:'scale(1)'},{transform:'scale(0.97)'},{transform:'scale(1)'}],{duration:220}); }
+  function loadSettings(){
+    const raw = getCookie('pomodoro-settings');
+    if(raw){
+      try{
+        const o = JSON.parse(raw);
+        if(o.work) durations.work = o.work;
+        if(o.short) durations.short = o.short;
+        if(o.long) durations.long = o.long;
+        if(o.cycles) cyclesBeforeLong = o.cycles;
+        if('autostart' in o) autostart = o.autostart;
+        if(o.sound) soundPref = o.sound;
+      }catch(e){}
+    }
+    workMin.value = Math.round(durations.work/60);
+    shortMin.value = Math.round(durations.short/60);
+    longMin.value = Math.round(durations.long/60);
+    cyclesIn.value = cyclesBeforeLong;
+    autostartSel.value = autostart ? 'true' : 'false';
+    soundOpt.value = soundPref;
+  }
+
+  function formatTime(s){ const m=Math.floor(s/60).toString().padStart(2,'0'); const sec=(s%60).toString().padStart(2,'0'); return `${m}:${sec}`; }
+  function render(){
+    timeEl.textContent = formatTime(remaining);
+    phaseEl.textContent = mode.charAt(0).toUpperCase() + mode.slice(1);
+    const total = mode === 'work' ? durations.work : (mode==='short' ? durations.short : durations.long);
+    const elapsed = total - remaining;
+    const pct = Math.max(0, Math.min(1, elapsed / total));
+    const offset = CIRC * (1 - pct);
+    progress.style.transition = running ? 'stroke-dashoffset 200ms linear' : 'stroke-dashoffset 400ms ease';
+    progress.setAttribute('stroke-dashoffset', String(offset));
+    document.title = `${formatTime(remaining)} — ${phaseEl.textContent}`;
+  }
+
+  function startTimer(){
+    if(running) return;
+    running = true; startPauseBtn.textContent = 'Pause';
+    if(!endTime) endTime = Date.now() + remaining*1000;
+    tickTimer = setInterval(tick, 250);
+  }
+  function pauseTimer(){
+    if(!running) return;
+    running = false; startPauseBtn.textContent = 'Start';
+    clearInterval(tickTimer);
+    remaining = Math.max(0, Math.round((endTime - Date.now())/1000));
+    endTime = null; render();
+  }
+  function resetTimer(){ pauseTimer(); cycleCount = 0; mode = 'work'; remaining = durations.work; endTime = null; render(); }
+  function skipPeriod(){ pauseTimer(); nextPeriod(); }
+  function nextPeriod(){
+    if(mode === 'work'){ cycleCount++; if(cycleCount % cyclesBeforeLong === 0){ mode = 'long'; remaining = durations.long; } else { mode = 'short'; remaining = durations.short; } } else { mode = 'work'; remaining = durations.work; }
+    endTime = null; render();
+    if(soundPref === 'beep') playBeep(); else if(soundPref === 'chime') playChime();
+    notify(`Phase: ${mode.charAt(0).toUpperCase() + mode.slice(1)}`);
+    if(autostart) setTimeout(startTimer, 300);
+  }
+  function tick(){
+    if(!running) return;
+    remaining = Math.max(0, Math.round((endTime - Date.now())/1000));
+    if(remaining <= 0){ clearInterval(tickTimer); running = false; endTime = null; if(soundPref === 'beep') playBeep(); else if(soundPref === 'chime') playChime(); notify('Period finished'); setTimeout(nextPeriod, 400); }
+    render();
+  }
+
+  function applyInputs(){
+    const old = {...durations};
+    durations.work = Math.max(1, Number(workMin.value) || 25) * 60;
+    durations.short = Math.max(1, Number(shortMin.value) || 5) * 60;
+    durations.long = Math.max(1, Number(longMin.value) || 15) * 60;
+    cyclesBeforeLong = Math.max(1, Number(cyclesIn.value) || 4);
+    autostart = autostartSel.value === 'true';
+    soundPref = soundOpt.value;
+    const oldTotal = old[mode], newTotal = durations[mode];
+    if(running){ const ratio = newTotal / oldTotal; remaining = Math.max(1, Math.round(remaining * ratio)); endTime = Date.now() + remaining*1000; } else { remaining = durations[mode]; endTime = null; }
+    saveSettings(); render();
+  }
+
+  // events
+  startPauseBtn.addEventListener('click', ()=>{ if(running) pauseTimer(); else startTimer(); });
+  resetBtn.addEventListener('click', resetTimer);
+  skipBtn.addEventListener('click', skipPeriod);
+  notifyReq.addEventListener('click', async ()=>{ if(!('Notification' in window)) return alert('Notifications not supported'); const p = await Notification.requestPermission(); if(p==='granted') notify('Notifications enabled'); });
+  saveBtn.addEventListener('click', saveSettings);
+  themeBtn.addEventListener('click', ()=>{ const cur = document.documentElement.getAttribute('data-theme') || 'dark'; const next = cur === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', next); setCookie('pomodoro-theme', next); });
+
+  wakeBtn.addEventListener('click', async ()=>{ if(!wakeLock) await requestWakeLock(); else await releaseWakeLock(); });
+
+  [workMin, shortMin, longMin, cyclesIn, autostartSel, soundOpt].forEach(el=>{ el.addEventListener('input', applyInputs); el.addEventListener('change', applyInputs); });
+
+  window.addEventListener('keydown', (e)=>{ if(e.code==='Space'){ e.preventDefault(); if(running) pauseTimer(); else startTimer(); } if(e.key.toLowerCase()==='r') resetTimer(); if(e.key==='ArrowUp') adjustCurrent(1); if(e.key==='ArrowDown') adjustCurrent(-1); });
+  function adjustCurrent(delta){ if(mode==='work') workMin.value = Math.max(1, Number(workMin.value) + delta); else if(mode==='short') shortMin.value = Math.max(1, Number(shortMin.value) + delta); else longMin.value = Math.max(1, Number(longMin.value) + delta); applyInputs(); }
+
+  async function requestWakeLock(){ try{ if('wakeLock' in navigator){ wakeLock = await navigator.wakeLock.request('screen'); wakeBtn.setAttribute('aria-pressed','true'); wakeBtn.classList.add('active'); if(wakeIcon) wakeIcon.style.transform = 'rotate(10deg) scale(1.04)'; wakeLock.addEventListener('release', ()=>{ wakeBtn.setAttribute('aria-pressed','false'); wakeBtn.classList.remove('active'); if(wakeIcon) wakeIcon.style.transform=''; wakeLock=null; }); } }catch(e){} }
+  async function releaseWakeLock(){ try{ if(wakeLock){ await wakeLock.release(); wakeLock=null; if(wakeIcon) wakeIcon.style.transform=''; wakeBtn.setAttribute('aria-pressed','false'); wakeBtn.classList.remove('active'); } }catch(e){} }
+
+  (function init(){
+    const theme = getCookie('pomodoro-theme') || 'dark'; document.documentElement.setAttribute('data-theme', theme);
+    loadSettings();
+    const raw = getCookie('pomodoro-settings');
+    if(raw) try{ const o=JSON.parse(raw); if(o.work) durations.work=o.work; if(o.short) durations.short=o.short; if(o.long) durations.long=o.long; if(o.cycles) cyclesBeforeLong=o.cycles; if('autostart' in o) autostart=o.autostart; if(o.sound) soundPref=o.sound; }catch(e){}
+    workMin.value = Math.round(durations.work/60); shortMin.value = Math.round(durations.short/60); longMin.value = Math.round(durations.long/60);
+    cyclesIn.value = cyclesBeforeLong; autostartSel.value = autostart ? 'true' : 'false'; soundOpt.value = soundPref;
+    remaining = durations[mode]; render();
+    if(Notification && Notification.permission === 'granted'){ }
+  })();
+
+}); // DOMContentLoaded
+</script>
+</body>
+</html>
